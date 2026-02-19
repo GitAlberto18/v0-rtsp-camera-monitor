@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef } from "react"
 import useSWR from "swr"
 import type { Camera } from "@/lib/types"
 import { DashboardHeader } from "@/components/dashboard-header"
@@ -12,6 +13,15 @@ export default function HomePage() {
   const { data: cameras, mutate } = useSWR<Camera[]>("/api/cameras", fetcher, {
     refreshInterval: 5000,
   })
+  const autoRecordStarted = useRef(false)
+
+  // On mount, ensure all cameras start recording + disk cleaner starts
+  useEffect(() => {
+    if (!autoRecordStarted.current) {
+      autoRecordStarted.current = true
+      fetch("/api/cameras/auto-record", { method: "POST" }).catch(() => {})
+    }
+  }, [])
 
   const refresh = () => mutate()
 

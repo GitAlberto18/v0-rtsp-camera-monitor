@@ -4,17 +4,21 @@ import { useState, useRef, useEffect, useCallback } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import {
   Video,
   VideoOff,
   Circle,
   Trash2,
-  MoreVertical,
   Maximize2,
   Wifi,
   WifiOff,
@@ -28,9 +32,9 @@ interface CameraCardProps {
 
 export function CameraCard({ camera, onDeleted }: CameraCardProps) {
   const [streaming, setStreaming] = useState(false)
-  const [recording, setRecording] = useState(camera.recording)
   const [hlsPath, setHlsPath] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [deleting, setDeleting] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
   const videoRef = useRef<HTMLVideoElement>(null)
   const cardRef = useRef<HTMLDivElement>(null)
@@ -72,7 +76,6 @@ export function CameraCard({ camera, onDeleted }: CameraCardProps) {
         const res = await fetch(`/api/cameras/${camera.id}/stream`, { method: "POST" })
         const data = await res.json()
         setStreaming(true)
-        // Wait a moment for FFmpeg to generate the first segments
         setTimeout(() => {
           setHlsPath(data.hlsPath)
         }, 3000)
@@ -84,26 +87,19 @@ export function CameraCard({ camera, onDeleted }: CameraCardProps) {
     }
   }
 
-  const toggleRecording = async () => {
+  const handleDelete = async () => {
+    setDeleting(true)
     try {
-      if (recording) {
-        await fetch(`/api/cameras/${camera.id}/record`, { method: "DELETE" })
-        setRecording(false)
+      const res = await fetch(`/api/cameras/${camera.id}`, { method: "DELETE" })
+      if (res.ok) {
+        onDeleted()
       } else {
-        await fetch(`/api/cameras/${camera.id}/record`, { method: "POST" })
-        setRecording(true)
+        console.error("Delete failed:", await res.text())
       }
     } catch (err) {
-      console.error("Recording error:", err)
-    }
-  }
-
-  const handleDelete = async () => {
-    try {
-      await fetch(`/api/cameras/${camera.id}`, { method: "DELETE" })
-      onDeleted()
-    } catch (err) {
       console.error("Delete error:", err)
+    } finally {
+      setDeleting(false)
     }
   }
 
@@ -145,7 +141,7 @@ export function CameraCard({ camera, onDeleted }: CameraCardProps) {
         ) : (
           <div className="flex flex-col items-center gap-3 text-muted-foreground">
             <VideoOff className="h-12 w-12" />
-            <span className="text-sm">Sin conexion</span>
+            <span className="text-sm">Sin vista previa</span>
           </div>
         )}
 
@@ -162,12 +158,11 @@ export function CameraCard({ camera, onDeleted }: CameraCardProps) {
               OFFLINE
             </span>
           )}
-          {recording && (
-            <span className="flex items-center gap-1.5 rounded-md bg-destructive/20 px-2 py-1 text-xs font-medium text-destructive">
-              <Circle className="h-3 w-3 fill-current animate-pulse" />
-              REC
-            </span>
-          )}
+          {/* Always show REC since recording is always on */}
+          <span className="flex items-center gap-1.5 rounded-md bg-destructive/20 px-2 py-1 text-xs font-medium text-destructive">
+            <Circle className="h-3 w-3 fill-current animate-pulse" />
+            REC
+          </span>
         </div>
 
         {/* Fullscreen button */}
@@ -189,28 +184,12 @@ export function CameraCard({ camera, onDeleted }: CameraCardProps) {
             <p className="mt-0.5 truncate text-xs text-muted-foreground font-mono">
               {rtspUrl}
             </p>
+            {camera.recordingPath && (
+              <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                Grabando en: {camera.recordingPath}
+              </p>
+            )}
           </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-              >
-                <MoreVertical className="h-4 w-4" />
-                <span className="sr-only">Opciones</span>
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="bg-card border-border">
-              <DropdownMenuItem
-                onClick={handleDelete}
-                className="text-destructive focus:text-destructive"
-              >
-                <Trash2 className="mr-2 h-4 w-4" />
-                Eliminar Camara
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
         </div>
 
         {/* Controls */}
@@ -238,21 +217,42 @@ export function CameraCard({ camera, onDeleted }: CameraCardProps) {
               </>
             )}
           </Button>
-          <Button
-            onClick={toggleRecording}
-            size="sm"
-            variant={recording ? "destructive" : "outline"}
-            className={
-              recording
-                ? ""
-                : "border-border text-foreground hover:bg-secondary"
-            }
-          >
-            <Circle
-              className={`mr-1.5 h-3.5 w-3.5 ${recording ? "fill-current animate-pulse" : ""}`}
-            />
-            {recording ? "Parar Grab." : "Grabar"}
-          </Button>
+
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <Button
+                size="sm"
+                variant="outline"
+                className="border-destructive/50 text-destructive hover:bg-destructive hover:text-destructive-foreground"
+              >
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                Eliminar
+              </Button>
+            </AlertDialogTrigger>
+            <AlertDialogContent className="bg-card border-border">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="text-foreground">
+                  Eliminar camara
+                </AlertDialogTitle>
+                <AlertDialogDescription className="text-muted-foreground">
+                  Se eliminara la camara &quot;{camera.name}&quot; y se detendra su grabacion. 
+                  Los archivos ya grabados NO se eliminaran. Esta accion no se puede deshacer.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel className="border-border text-foreground">
+                  Cancelar
+                </AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleDelete}
+                  disabled={deleting}
+                  className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                >
+                  {deleting ? "Eliminando..." : "Si, eliminar"}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </div>
       </CardContent>
     </Card>

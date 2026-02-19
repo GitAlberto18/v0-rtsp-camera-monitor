@@ -2,6 +2,7 @@
 
 import { Shield } from "lucide-react"
 import { AddCameraDialog } from "./add-camera-dialog"
+import { DiskStatus } from "./disk-status"
 
 interface DashboardHeaderProps {
   cameraCount: number
@@ -25,7 +26,10 @@ export function DashboardHeader({ cameraCount, onCameraAdded }: DashboardHeaderP
             </p>
           </div>
         </div>
-        <AddCameraDialog onCameraAdded={onCameraAdded} />
+        <div className="flex items-center gap-4">
+          <DiskStatus />
+          <AddCameraDialog onCameraAdded={onCameraAdded} />
+        </div>
       </div>
     </header>
   )

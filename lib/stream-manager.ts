@@ -14,7 +14,6 @@ async function ensureDir(dir: string) {
 }
 
 export async function startStream(camera: Camera): Promise<string> {
-  // If already streaming, return the existing path
   if (activeStreams.has(camera.id)) {
     return `/streams/${camera.id}/index.m3u8`
   }
@@ -54,12 +53,16 @@ export async function startStream(camera: Camera): Promise<string> {
 }
 
 export function stopStream(cameraId: string): void {
-  const process = activeStreams.get(cameraId)
-  if (process) {
-    process.kill("SIGTERM")
+  const proc = activeStreams.get(cameraId)
+  if (proc) {
+    proc.kill("SIGTERM")
     activeStreams.delete(cameraId)
   }
 }
+
+// --- Segmented recording (15 min segments) ---
+
+const SEGMENT_DURATION = 900 // 15 minutes in seconds
 
 export async function startRecording(camera: Camera): Promise<void> {
   if (activeRecordings.has(camera.id)) return
@@ -68,17 +71,19 @@ export async function startRecording(camera: Camera): Promise<void> {
   await ensureDir(recordDir)
 
   const rtspUrl = buildRtspUrl(camera)
-  const timestamp = new Date().toISOString().replace(/[:.]/g, "-")
-  const outputFile = path.join(recordDir, `${camera.name}_${timestamp}.mp4`)
 
+  // Uses segment muxer: creates a new .mp4 every SEGMENT_DURATION seconds
   const ffmpeg = spawn("ffmpeg", [
     "-rtsp_transport", "tcp",
     "-i", rtspUrl,
     "-c:v", "copy",
     "-c:a", "copy",
-    "-f", "mp4",
-    "-movflags", "+frag_keyframe+empty_moov",
-    outputFile,
+    "-f", "segment",
+    "-segment_time", String(SEGMENT_DURATION),
+    "-segment_format", "mp4",
+    "-reset_timestamps", "1",
+    "-strftime", "1",
+    path.join(recordDir, `${camera.name}_%Y-%m-%d_%H-%M-%S.mp4`),
   ], { stdio: "pipe" })
 
   ffmpeg.stderr?.on("data", (data: Buffer) => {
@@ -94,9 +99,9 @@ export async function startRecording(camera: Camera): Promise<void> {
 }
 
 export function stopRecording(cameraId: string): void {
-  const process = activeRecordings.get(cameraId)
-  if (process) {
-    process.kill("SIGTERM")
+  const proc = activeRecordings.get(cameraId)
+  if (proc) {
+    proc.kill("SIGTERM")
     activeRecordings.delete(cameraId)
   }
 }
