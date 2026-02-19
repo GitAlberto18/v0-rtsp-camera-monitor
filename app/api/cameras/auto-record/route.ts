@@ -11,31 +11,46 @@ let initialized = false
  * are recording continuously, and the disk cleaner is running.
  */
 export async function POST() {
-  const cameras = await getCameras()
+  try {
+    const cameras = await getCameras()
 
-  // Start recording for every camera that isn't already recording
-  for (const camera of cameras) {
-    if (!isRecording(camera.id)) {
-      await startRecording(camera)
-      await updateCamera(camera.id, { recording: true })
+    // Start recording for every camera that isn't already recording
+    let started = 0
+    for (const camera of cameras) {
+      try {
+        if (!isRecording(camera.id)) {
+          await startRecording(camera)
+          await updateCamera(camera.id, { recording: true })
+          started++
+        }
+      } catch (err) {
+        console.error(`[AutoRecord] Failed for camera ${camera.name}:`, err)
+      }
     }
-  }
 
-  // Start disk cleaner if not already running
-  if (!initialized) {
-    initialized = true
-    startDiskCleaner(async () => {
-      const cams = await getCameras()
-      const dirs = cams.map((c) =>
-        c.recordingPath || path.join(process.cwd(), "recordings", c.id)
-      )
-      // Deduplicate
-      return [...new Set(dirs)]
+    // Start disk cleaner if not already running
+    if (!initialized) {
+      initialized = true
+      try {
+        startDiskCleaner(async () => {
+          const cams = await getCameras()
+          const dirs = cams.map((c) =>
+            c.recordingPath || path.join(process.cwd(), "recordings", c.id)
+          )
+          return [...new Set(dirs)]
+        })
+      } catch (err) {
+        console.error("[AutoRecord] Failed to start disk cleaner:", err)
+      }
+    }
+
+    return NextResponse.json({
+      started,
+      total: cameras.length,
+      message: `Recording ${cameras.length} cameras`,
     })
+  } catch (err) {
+    console.error("[AutoRecord] Error:", err)
+    return NextResponse.json({ error: "Failed to auto-record" }, { status: 500 })
   }
-
-  return NextResponse.json({
-    started: cameras.length,
-    message: `Recording ${cameras.length} cameras`,
-  })
 }

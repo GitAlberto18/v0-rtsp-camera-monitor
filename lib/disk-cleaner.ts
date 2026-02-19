@@ -15,17 +15,16 @@ let cleanupTimer: ReturnType<typeof setInterval> | null = null
 
 /**
  * Get free disk space for the given path (Linux).
- * Returns free bytes available.
+ * Returns free bytes available, or Infinity if it cannot be determined.
  */
 function getFreeDiskSpace(dirPath: string): number {
   try {
-    // df outputs: Filesystem 1K-blocks Used Available Use% Mounted
     const output = execSync(`df --output=avail -B1 "${dirPath}" 2>/dev/null | tail -1`, {
       encoding: "utf-8",
     })
-    return parseInt(output.trim(), 10) || 0
+    const val = parseInt(output.trim(), 10)
+    return isNaN(val) ? Infinity : val
   } catch {
-    // Fallback: try statvfs-like approach via /proc
     try {
       const output = execSync(`stat -f --format='%a %S' "${dirPath}"`, {
         encoding: "utf-8",
@@ -33,7 +32,7 @@ function getFreeDiskSpace(dirPath: string): number {
       const [availBlocks, blockSize] = output.trim().split(" ").map(Number)
       return (availBlocks || 0) * (blockSize || 4096)
     } catch {
-      return Infinity // Can't determine, skip cleanup
+      return Infinity
     }
   }
 }
@@ -65,7 +64,6 @@ async function getRecordingFiles(dirs: string[]): Promise<{ path: string; mtimeM
     }
   }
 
-  // Sort oldest first
   files.sort((a, b) => a.mtimeMs - b.mtimeMs)
   return files
 }
@@ -78,13 +76,12 @@ async function getRecordingFiles(dirs: string[]): Promise<{ path: string; mtimeM
 export async function cleanupOldRecordings(recordingDirs: string[]): Promise<number> {
   if (recordingDirs.length === 0) return 0
 
-  // Use the first directory to check disk space (usually all on same partition)
   const checkDir = recordingDirs[0]
   let freeSpace = getFreeDiskSpace(checkDir)
   let deletedCount = 0
 
   if (freeSpace >= MIN_FREE_BYTES) {
-    return 0 // Enough space
+    return 0
   }
 
   console.log(
@@ -96,7 +93,7 @@ export async function cleanupOldRecordings(recordingDirs: string[]): Promise<num
 
   for (const file of files) {
     if (freeSpace >= MIN_FREE_BYTES) break
-    if (deletedCount >= FILES_TO_DELETE_PER_PASS * 3) break // Safety limit
+    if (deletedCount >= FILES_TO_DELETE_PER_PASS * 3) break
 
     try {
       const stat = await fs.stat(file.path)
@@ -121,10 +118,9 @@ export async function cleanupOldRecordings(recordingDirs: string[]): Promise<num
 
 /**
  * Start background disk cleanup loop.
- * Runs every CLEANUP_INTERVAL_MS and checks all provided recording dirs.
  */
 export function startDiskCleaner(getRecordingDirsFn: () => Promise<string[]>): void {
-  if (cleanupTimer) return // Already running
+  if (cleanupTimer) return
 
   console.log("[DiskCleaner] Started background disk cleanup (checks every 60s, threshold: 2 GB)")
 
@@ -137,15 +133,15 @@ export function startDiskCleaner(getRecordingDirsFn: () => Promise<string[]>): v
     }
   }, CLEANUP_INTERVAL_MS)
 
-  // Run once immediately
-  ;(async () => {
+  // Run once immediately (non-blocking)
+  setTimeout(async () => {
     try {
       const dirs = await getRecordingDirsFn()
       await cleanupOldRecordings(dirs)
     } catch (err) {
       console.error("[DiskCleaner] Error during initial cleanup:", err)
     }
-  })()
+  }, 5000)
 }
 
 export function stopDiskCleaner(): void {

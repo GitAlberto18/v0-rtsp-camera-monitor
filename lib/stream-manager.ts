@@ -1,4 +1,4 @@
-import { spawn, type ChildProcess } from "child_process"
+import { spawn, execSync, type ChildProcess } from "child_process"
 import path from "path"
 import { promises as fs } from "fs"
 import { buildRtspUrl, type Camera } from "./types"
@@ -9,11 +9,29 @@ const HLS_DIR = path.join(process.cwd(), "public", "streams")
 const activeStreams = new Map<string, ChildProcess>()
 const activeRecordings = new Map<string, ChildProcess>()
 
+let ffmpegAvailable: boolean | null = null
+
+function isFfmpegInstalled(): boolean {
+  if (ffmpegAvailable !== null) return ffmpegAvailable
+  try {
+    execSync("ffmpeg -version", { stdio: "ignore" })
+    ffmpegAvailable = true
+  } catch {
+    ffmpegAvailable = false
+    console.warn("[StreamManager] FFmpeg not found. Streaming and recording disabled.")
+  }
+  return ffmpegAvailable
+}
+
 async function ensureDir(dir: string) {
   await fs.mkdir(dir, { recursive: true })
 }
 
 export async function startStream(camera: Camera): Promise<string> {
+  if (!isFfmpegInstalled()) {
+    return `/streams/${camera.id}/index.m3u8`
+  }
+
   if (activeStreams.has(camera.id)) {
     return `/streams/${camera.id}/index.m3u8`
   }
@@ -38,6 +56,11 @@ export async function startStream(camera: Camera): Promise<string> {
     "-hls_segment_filename", path.join(streamDir, "segment_%03d.ts"),
     outputPath,
   ], { stdio: "pipe" })
+
+  ffmpeg.on("error", (err) => {
+    console.error(`[Stream ${camera.id}] FFmpeg spawn error:`, err.message)
+    activeStreams.delete(camera.id)
+  })
 
   ffmpeg.stderr?.on("data", (data: Buffer) => {
     console.log(`[Stream ${camera.id}] ${data.toString().slice(0, 200)}`)
@@ -65,6 +88,7 @@ export function stopStream(cameraId: string): void {
 const SEGMENT_DURATION = 900 // 15 minutes in seconds
 
 export async function startRecording(camera: Camera): Promise<void> {
+  if (!isFfmpegInstalled()) return
   if (activeRecordings.has(camera.id)) return
 
   const recordDir = camera.recordingPath || path.join(process.cwd(), "recordings", camera.id)
@@ -86,6 +110,11 @@ export async function startRecording(camera: Camera): Promise<void> {
     path.join(recordDir, `${camera.name}_%Y-%m-%d_%H-%M-%S.mp4`),
   ], { stdio: "pipe" })
 
+  ffmpeg.on("error", (err) => {
+    console.error(`[Recording ${camera.id}] FFmpeg spawn error:`, err.message)
+    activeRecordings.delete(camera.id)
+  })
+
   ffmpeg.stderr?.on("data", (data: Buffer) => {
     console.log(`[Recording ${camera.id}] ${data.toString().slice(0, 200)}`)
   })
@@ -93,6 +122,13 @@ export async function startRecording(camera: Camera): Promise<void> {
   ffmpeg.on("close", (code) => {
     console.log(`[Recording ${camera.id}] FFmpeg exited with code ${code}`)
     activeRecordings.delete(camera.id)
+    // Auto-restart recording after exit (unless intentionally stopped)
+    if (code !== null && code !== 0) {
+      console.log(`[Recording ${camera.id}] Restarting recording in 5s...`)
+      setTimeout(() => {
+        startRecording(camera).catch(() => {})
+      }, 5000)
+    }
   })
 
   activeRecordings.set(camera.id, ffmpeg)
@@ -101,7 +137,7 @@ export async function startRecording(camera: Camera): Promise<void> {
 export function stopRecording(cameraId: string): void {
   const proc = activeRecordings.get(cameraId)
   if (proc) {
-    proc.kill("SIGTERM")
+    proc.kill("SIGKILL") // Use SIGKILL to prevent auto-restart
     activeRecordings.delete(cameraId)
   }
 }
