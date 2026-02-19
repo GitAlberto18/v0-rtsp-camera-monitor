@@ -57,7 +57,7 @@ print_ok "Sistema actualizado"
 # 2. Instalar dependencias del sistema
 # -------------------------------------------------------
 print_step 2 $TOTAL_STEPS "Instalando dependencias del sistema (curl, git, ffmpeg)..."
-apt install -y curl git ffmpeg
+apt install -y curl git ffmpeg rsync  # <--- AQUÍ AÑADES RSYNC
 print_ok "curl $(curl --version | head -1 | awk '{print $2}')"
 print_ok "git $(git --version | awk '{print $3}')"
 print_ok "ffmpeg $(ffmpeg -version 2>&1 | head -1 | awk '{print $3}')"
