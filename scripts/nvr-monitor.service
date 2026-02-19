@@ -1,0 +1,20 @@
+[Unit]
+Description=NVR Monitor - Sistema de Vigilancia RTSP
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/opt/nvr-monitor
+ExecStart=/usr/bin/node /opt/nvr-monitor/.next/standalone/server.js
+Restart=on-failure
+RestartSec=10
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=nvr-monitor
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=0.0.0.0
+
+[Install]
+WantedBy=multi-user.target
