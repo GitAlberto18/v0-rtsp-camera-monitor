@@ -1,0 +1,64 @@
+============================================================
+  NVR Monitor - Comandos de gestion
+============================================================
+
+--- ESTADO ---
+Ver si la app esta corriendo:
+  sudo systemctl status nvr-monitor
+
+--- INICIAR ---
+Iniciar la app:
+  sudo systemctl start nvr-monitor
+
+--- PARAR ---
+Parar la app:
+  sudo systemctl stop nvr-monitor
+
+--- REINICIAR ---
+Reiniciar la app (por ejemplo tras un cambio):
+  sudo systemctl restart nvr-monitor
+
+--- LOGS EN VIVO ---
+Ver los logs de la app en tiempo real:
+  journalctl -u nvr-monitor -f
+
+--- LOGS ULTIMAS 100 LINEAS ---
+Ver las ultimas 100 lineas de log:
+  journalctl -u nvr-monitor -n 100
+
+--- HABILITAR AL ARRANQUE ---
+Que la app arranque sola al encender el servidor:
+  sudo systemctl enable nvr-monitor
+
+--- DESHABILITAR AL ARRANQUE ---
+Que la app NO arranque sola al encender:
+  sudo systemctl disable nvr-monitor
+
+--- ACCESO WEB ---
+Desde el propio servidor:
+  http://localhost:3000
+
+Desde otro equipo en la misma red:
+  http://IP_DEL_SERVIDOR:3000
+
+(Sustituye IP_DEL_SERVIDOR por la IP real, puedes verla con: hostname -I)
+
+--- RUTAS IMPORTANTES ---
+Aplicacion:   /opt/nvr-monitor/
+Grabaciones:  /opt/nvr-monitor/recordings/
+Datos:        /opt/nvr-monitor/data/
+
+--- ESPACIO EN DISCO ---
+Ver cuanto espacio ocupan las grabaciones:
+  du -sh /opt/nvr-monitor/recordings/
+
+Ver espacio libre en disco:
+  df -h /
+
+--- REINSTALAR / ACTUALIZAR ---
+Si actualizas el codigo desde GitHub:
+  cd /opt/nvr-monitor
+  git pull
+  pnpm install
+  pnpm build
+  sudo systemctl restart nvr-monitor

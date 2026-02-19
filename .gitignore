@@ -1,10 +1,24 @@
-# v0 runtime files (should only exist in preview, not in git)
+# v0 runtime files
 __v0_runtime_loader.js
 __v0_devtools.tsx
 __v0_jsx-dev-runtime.ts
 
-# Common ignores
+# Dependencias
 node_modules/
+
+# Build
 .next/
+out/
+
+# Entorno
 .env*.local
+.env
+
+# Sistema
 .DS_Store
+*.log
+
+# Datos locales (se crean en el servidor)
+data/
+recordings/
+public/streams/
